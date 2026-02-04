@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DHCP Starvation Attack Simulator</title>
+    <meta name="description" content="Educational tool for simulating DHCP starvation attacks">
+    
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <!-- Stylesheets -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    
+    <!-- Socket.IO -->
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+</head>
+<body>
+    <!-- Connection Status -->
+    <div id="connectionStatus" class="connection-status disconnected">
+        <span class="status-indicator inactive"></span>
+        <span>Connecting...</span>
+    </div>
+
+    <div class="container">
+        <!-- Header -->
+        <header class="header">
+            <h1>⚡ DHCP Starvation Simulator</h1>
+            <p>Educational Network Security Testing Tool</p>
+        </header>
+
+        <!-- Warning Banner -->
+        <div class="warning-banner">
+            <strong>⚠️ WARNING:</strong> This tool is designed for educational purposes and authorized security testing only. 
+            Unauthorized use against networks you don't own or have permission to test is illegal. 
+            Requires root/sudo privileges to run.
+        </div>
+
+        <!-- Main Grid -->
+        <div class="grid grid-2">
+            <!-- Attack Configuration -->
+            <div class="glass-card">
+                <div class="card-header">
+                    <span class="card-icon">⚙️</span>
+                    <h2>Attack Configuration</h2>
+                </div>
+
+                <form id="attackForm">
+                    <div class="form-group">
+                        <label for="interface">Network Interface *</label>
+                        <select id="interface" class="form-control" required>
+                            <option value="">Loading interfaces...</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="targetIp">Target DHCP Server IP (Optional)</label>
+                        <input 
+                            type="text" 
+                            id="targetIp" 
+                            class="form-control" 
+                            placeholder="e.g., 192.168.1.1 (leave empty for auto-detect)"
+                        >
+                        <small style="color: var(--text-muted); font-size: 0.85rem;">
+                            Leave empty to auto-detect the DHCP server
+                        </small>
+                    </div>
+
+                    <div class="form-group">
+                        <div class="checkbox-wrapper">
+                            <input type="checkbox" id="persistent">
+                            <label for="persistent" style="margin: 0; cursor: pointer;">
+                                Persistent Mode (Continuous attack until stopped)
+                            </label>
+                        </div>
+                    </div>
+
+                    <button type="submit" id="startBtn" class="btn btn-primary btn-block">
+                        <span>🚀 Start Attack</span>
+                    </button>
+
+                    <button type="button" id="stopBtn" class="btn btn-danger btn-block" style="display: none; margin-top: 1rem;">
+                        <span>🛑 Stop Attack</span>
+                    </button>
+                </form>
+            </div>
+
+            <!-- Attack Status -->
+            <div class="glass-card">
+                <div class="card-header">
+                    <span class="card-icon">📊</span>
+                    <h2>Attack Status</h2>
+                </div>
+
+                <div id="attackStatus">
+                    <div class="status-badge inactive">
+                        <span class="status-indicator inactive"></span>
+                        <span>Inactive</span>
+                    </div>
+
+                    <div class="stats-grid">
+                        <div class="stat-card">
+                            <div class="stat-value" id="statDiscovers">0</div>
+                            <div class="stat-label">Discovers Sent</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-value" id="statRequests">0</div>
+                            <div class="stat-label">Requests Sent</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-value" id="statIPs">0</div>
+                            <div class="stat-label">IPs Acquired</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-value" id="statARPs">0</div>
+                            <div class="stat-label">ARP Replies</div>
+                        </div>
+                    </div>
+
+                    <div style="margin-top: 1.5rem; padding: 1rem; background: rgba(15, 23, 42, 0.5); border-radius: 0.5rem;">
+                        <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
+                            <span style="color: var(--text-secondary);">Interface:</span>
+                            <span id="currentInterface" style="color: var(--text-primary); font-weight: 600;">-</span>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
+                            <span style="color: var(--text-secondary);">Target Server:</span>
+                            <span id="currentTarget" style="color: var(--text-primary); font-weight: 600;">-</span>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
+                            <span style="color: var(--text-secondary);">Mode:</span>
+                            <span id="currentMode" style="color: var(--text-primary); font-weight: 600;">-</span>
+                        </div>
+                        <div style="display: flex; justify-content: space-between;">
+                            <span style="color: var(--text-secondary);">Elapsed Time:</span>
+                            <span id="elapsedTime" style="color: var(--text-primary); font-weight: 600;">0s</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Event Log -->
+        <div class="glass-card" style="margin-top: 2rem;">
+            <div class="card-header">
+                <span class="card-icon">📝</span>
+                <h2>Live Event Log</h2>
+                <button id="clearLogBtn" class="btn btn-primary" style="margin-left: auto; padding: 0.5rem 1rem; font-size: 0.9rem;">
+                    Clear Log
+                </button>
+            </div>
+
+            <div id="eventLog" class="event-log">
+                <div class="empty-state">
+                    <div class="empty-state-icon">📭</div>
+                    <p>No events yet. Start an attack to see live updates.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- JavaScript -->
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>
