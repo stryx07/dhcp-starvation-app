@@ -58,7 +58,7 @@ class AttackManager:
         
         self.is_running = True
         self.stop_event.clear()
-        self.stats['start_time'] = datetime.now()
+        self.stats['start_time'] = datetime.now().isoformat()
         self.reset_stats()
         
         return True, "Attack started successfully"
@@ -109,7 +109,8 @@ class AttackManager:
     def get_status(self):
         """Get current attack status"""
         if self.stats['start_time']:
-            elapsed = (datetime.now() - self.stats['start_time']).total_seconds()
+            from_time = datetime.fromisoformat(self.stats['start_time'])
+            elapsed = (datetime.now() - from_time).total_seconds()
             self.stats['elapsed_time'] = int(elapsed)
         
         return {

@@ -5,6 +5,12 @@ from app.attack_manager import attack_manager
 from app.attacks import run_attack_thread
 import threading
 import netifaces
+import scapy.all as scapy
+import logging
+
+# Configure logging
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
 main = Blueprint('main', __name__)
 
@@ -17,9 +23,23 @@ def index():
 
 @main.route('/api/interfaces', methods=['GET'])
 def get_interfaces():
-    """Get list of available network interfaces"""
+    """Get list of available network interfaces with Scapy fallbacks"""
     try:
-        interfaces = netifaces.interfaces()
+        logger.info("Discovering network interfaces...")
+        
+        # Get interfaces from netifaces
+        try:
+            interfaces = netifaces.interfaces()
+        except Exception as e:
+            logger.warning(f"netifaces.interfaces() failed: {e}")
+            interfaces = []
+
+        # Fallback/merge with Scapy's interface list
+        try:
+            scapy_interfaces = scapy.get_if_list()
+            interfaces = list(set(interfaces) | set(scapy_interfaces))
+        except Exception as e:
+            logger.warning(f"scapy.get_if_list() failed: {e}")
         
         # Filter out loopback
         interfaces = [iface for iface in interfaces if iface != 'lo']
@@ -27,28 +47,47 @@ def get_interfaces():
         # Get interface details
         interface_details = []
         for iface in interfaces:
+            ip = 'N/A'
+            mac = 'N/A'
+            
+            # Try netifaces first for details
             try:
                 addrs = netifaces.ifaddresses(iface)
-                ip = addrs.get(netifaces.AF_INET, [{}])[0].get('addr', 'N/A')
-                mac = addrs.get(netifaces.AF_LINK, [{}])[0].get('addr', 'N/A')
-                
-                interface_details.append({
-                    'name': iface,
-                    'ip': ip,
-                    'mac': mac
-                })
-            except:
-                interface_details.append({
-                    'name': iface,
-                    'ip': 'N/A',
-                    'mac': 'N/A'
-                })
+                if netifaces.AF_INET in addrs:
+                    ip = addrs[netifaces.AF_INET][0].get('addr', 'N/A')
+                if netifaces.AF_LINK in addrs:
+                    mac = addrs[netifaces.AF_LINK][0].get('addr', 'N/A')
+            except Exception as e:
+                logger.debug(f"netifaces failed for {iface}: {e}")
+            
+            # Fallback to Scapy for missing details
+            if ip == 'N/A':
+                try:
+                    ip = scapy.get_if_addr(iface)
+                    if ip == '0.0.0.0': ip = 'N/A'
+                except:
+                    pass
+            
+            if mac == 'N/A':
+                try:
+                    mac = scapy.get_if_hwaddr(iface)
+                    if mac == '00:00:00:00:00:00': mac = 'N/A'
+                except:
+                    pass
+            
+            interface_details.append({
+                'name': iface,
+                'ip': ip,
+                'mac': mac
+            })
         
+        logger.info(f"Found {len(interface_details)} interfaces")
         return jsonify({
             'success': True,
             'interfaces': interface_details
         })
     except Exception as e:
+        logger.error(f"Error in get_interfaces: {str(e)}")
         return jsonify({
             'success': False,
             'error': str(e)

@@ -11,6 +11,7 @@ const persistentCheckbox = document.getElementById('persistent');
 const eventLog = document.getElementById('eventLog');
 const clearLogBtn = document.getElementById('clearLogBtn');
 const connectionStatus = document.getElementById('connectionStatus');
+const refreshInterfacesBtn = document.getElementById('refreshInterfaces');
 
 // State
 let isAttackRunning = false;
@@ -72,11 +73,22 @@ function updateConnectionStatus(connected) {
 // Load available network interfaces
 async function loadInterfaces() {
     try {
+        if (refreshInterfacesBtn) {
+            refreshInterfacesBtn.disabled = true;
+            refreshInterfacesBtn.innerHTML = '<span>⏳...</span>';
+        }
+
+        interfaceSelect.innerHTML = '<option value="">Loading interfaces...</option>';
+
         const response = await fetch('/api/interfaces');
         const data = await response.json();
 
         if (data.success) {
             interfaceSelect.innerHTML = '<option value="">Select an interface...</option>';
+
+            if (data.interfaces.length === 0) {
+                interfaceSelect.innerHTML = '<option value="">No interfaces found</option>';
+            }
 
             data.interfaces.forEach(iface => {
                 const option = document.createElement('option');
@@ -92,6 +104,11 @@ async function loadInterfaces() {
         console.error('Error loading interfaces:', error);
         interfaceSelect.innerHTML = '<option value="">Error loading interfaces</option>';
         showNotification('Failed to load network interfaces', 'error');
+    } finally {
+        if (refreshInterfacesBtn) {
+            refreshInterfacesBtn.disabled = false;
+            refreshInterfacesBtn.innerHTML = '🔄 Refresh';
+        }
     }
 }
 
@@ -100,6 +117,9 @@ function setupEventListeners() {
     attackForm.addEventListener('submit', handleStartAttack);
     stopBtn.addEventListener('click', handleStopAttack);
     clearLogBtn.addEventListener('click', clearEventLog);
+    if (refreshInterfacesBtn) {
+        refreshInterfacesBtn.addEventListener('click', loadInterfaces);
+    }
 }
 
 // Handle start attack
